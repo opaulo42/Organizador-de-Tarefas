@@ -116,11 +116,13 @@ header{position:sticky;top:0;z-index:15;background:linear-gradient(135deg,var(--
 .hist span[data-het]{cursor:pointer}.hist span[data-het]:hover{filter:brightness(.95);outline:2px solid #cfd8e8}.hist span.cur{box-shadow:0 0 0 2px #fff,0 0 0 3.5px #17202e22}
 .etq i.sk{background:repeating-linear-gradient(45deg,#fbbf24 0 4px,#fde68a 4px 8px)}.hist span.sk{background:#fef3c7;color:#92400e;outline:1.5px dashed #f59e0b}
 .dgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.dgrid .btn{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;font-weight:700;height:auto}.dgrid small{font-weight:400;opacity:.9;font-size:12px;line-height:1.3}@media(max-width:520px){.dgrid{grid-template-columns:1fr}}
+.ur{width:42px;height:42px;border:0;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font-size:22px;line-height:1;cursor:pointer;flex:none}.ur:hover:not(:disabled){background:rgba(255,255,255,.28)}.ur:disabled{opacity:.35;cursor:default}
 </style></head><body>
 <header>
 <div class="brand"><span class="logo">📒</span>Minhas Notas</div>
 <select id="pj" aria-label="Projeto"></select>
 <span class="sp"></span>
+<button class="ur" id="bUn" disabled aria-label="Desfazer">↶</button><button class="ur" id="bRe" disabled aria-label="Refazer">↷</button>
 <button class="btn" id="bNova">＋ Nova ficha</button>
 <button class="btn" id="bMenu" aria-label="Mais opções">⋯</button>
 <div id="menu">
@@ -193,10 +195,10 @@ function histL(f){const et=etapasDe(f),p=passou(f),ci=et.findIndex(x=>x.id===f.s
 return `<div><span class="lb">Etapas</span><div class="hist">${et.filter(e=>!e.op||p.has(e.id)).map(e=>{const ok=p.has(e.id),d=p.get(e.id),sk=!ok&&et.indexOf(e)<ci,cur=e.id===f.status;return `<span class="${ok?'':'f'}${sk?' sk':''}${cur?' cur':''}"${ok?` style="background:${e.cor}"`:''}${cur?' title="Etapa atual"':` data-het="${e.id}" data-f="${f.id}" title="Toque para ${ok?'remover':'marcar'} esta etiqueta"`}>${ok?'✔ ':sk?'⚠ ':''}${esc(e.nome)}${ok&&d?' · '+fmt(d):''}${sk?' · pulada':''}</span>`}).join('')}</div></div>`}
 function regHist(f,ns){const et=etapasDe(f),ids=et.map(e=>e.id);if(!Array.isArray(f.hist)){const i=Math.max(ids.indexOf(f.status),0);f.hist=et.slice(0,i+1).filter(e=>!e.op||e.id===f.status).map(e=>({e:e.id,t:null}))}
 const l=f.hist[f.hist.length-1];if(!l||l.e!==ns)f.hist.push({e:ns,t:Date.now()})}
-function togEt(fid,eid){const f=fichas.find(x=>x.id===fid);if(!f||f.status===eid)return;const p=passou(f);
+function togEt(fid,eid){const f=fichas.find(x=>x.id===fid);if(!f||f.status===eid)return;const ant=cl(f),p=passou(f);
 if(!Array.isArray(f.hist))f.hist=[...p.entries()].map(([e,t])=>({e,t}));
 if(p.has(eid))f.hist=f.hist.filter(x=>x.e!==eid);else f.hist.push({e:eid,t:Date.now()});
-f.atualizada=Date.now();run('fichas',t=>t.objectStore('fichas').put(f)).then(render).catch(()=>say('Não foi possível salvar a etiqueta.',1))}
+f.atualizada=Date.now();run('fichas',t=>t.objectStore('fichas').put(f)).then(()=>{reg(`etiqueta de ${rot(f)}`,fid,{f:ant},{f:cl(f)});render()}).catch(()=>say('Não foi possível salvar a etiqueta.',1))}
 function card(f){const i=S.indexOf(f.status),ab=ABR.has(f.id),v=f.valor!=null&&f.valor!=='';
 return `<div class="ficha" style="--c:${cor(f.status)};border-color:${cor(f.status)}" draggable="true" data-id="${f.id}"><div class="top">${ckBtn(f)}<div class="tt"><b>NE ${esc(f.ne)||'—'}</b><b>NF ${esc(f.nf)||'—'}</b></div>${HQ&&SC.get(f.id)>=100?'<span class="hit">exata</span>':''}${$('vw').value==='board'&&!GL?'':`<span class="badge" style="background:${cor(f.status)}">${esc(nome(f.status))}</span>`}</div>
 ${etq(f)}${GL?`<div class="ptag">📁 ${esc((proj(f.projeto)||{}).nome||'')}${(proj(f.projeto)||{}).arq?' · arquivado':''}</div>`:''}<div class="emp">${f.empresa?'Empresa: '+esc(f.empresa):''}</div>
@@ -226,8 +228,8 @@ document.addEventListener('dragstart',e=>{const c=e.target.closest?.('.ficha');i
 document.addEventListener('dragover',e=>{const c=e.target.closest?.('.col');if(c){e.preventDefault();c.classList.add('over')}});
 document.addEventListener('dragleave',e=>e.target.closest?.('.col')?.classList.remove('over'));
 document.addEventListener('drop',e=>{const c=e.target.closest?.('.col');if(!c)return;e.preventDefault();c.classList.remove('over');move(e.dataTransfer.getData('text/plain'),c.dataset.col)});
-async function move(id,st){const f=fichas.find(x=>x.id===id);if(!f)return;if(f.status!==st)regHist(f,st);f.status=st;f.atualizada=Date.now();
-try{await run('fichas',t=>t.objectStore('fichas').put(f))}catch(e){say('Não foi possível salvar: '+(e?.message||e),1)}render()}
+async function move(id,st){const f=fichas.find(x=>x.id===id);if(!f)return;const ant=cl(f);if(f.status!==st)regHist(f,st);f.status=st;f.atualizada=Date.now();
+try{await run('fichas',t=>t.objectStore('fichas').put(f));if(ant.status!==st)reg(`${rot(f)}: ${nm(ant,ant.status)} → ${nm(f,st)}`,id,{f:ant},{f:cl(f)})}catch(e){say('Não foi possível salvar: '+(e?.message||e),1)}render()}
 ['q','fs','vw','qa','ord'].forEach(i=>$(i).addEventListener('input',render));
 $('bNova').onclick=()=>edit(null,S[0]);
 async function edit(id,st){const f=id?fichas.find(x=>x.id===id):{id:uid(),ne:'',nf:'',empresa:'',destino:'',anexos:'',obs:'',status:st||S[0],projeto:PA,criada:Date.now(),atualizada:Date.now(),arquivada:false,novo:true};
@@ -259,11 +261,13 @@ function close_(){$('modal').style.display='none';M=null}
 async function save(){collect();const f={...M.f};delete f.novo;f.atualizada=Date.now();const antes=(fichas.find(x=>x.id===f.id)||{projeto:f.projeto}).projeto;
 {const orig=fichas.find(x=>x.id===f.id);if(!orig||orig.projeto!==f.projeto)f.hist=[{e:f.status,t:Date.now()}];else if(orig.status!==f.status){const tmp={...orig};regHist(tmp,f.status);f.hist=tmp.hist}}
 if(!f.ne&&!f.nf){alert('Informe ao menos NE ou NF.');return}
+const orig0=cl(fichas.find(x=>x.id===f.id)),fch=M.add.length>0||M.rem.length>0,flA=fch?await getFiles(f.id):null;
 try{await run(['fichas','arquivos'],t=>{t.objectStore('fichas').put(f);M.rem.forEach(i=>t.objectStore('arquivos').delete(i));M.add.forEach(a=>t.objectStore('arquivos').put({id:a.id,fichaId:f.id,name:a.name,type:a.type,blob:a.blob}))})
 }catch(e){const q=e&&e.name==='QuotaExceededError';alert(q?'Espaço de armazenamento insuficiente. Os arquivos não puderam ser salvos.':'Erro ao salvar: '+(e?.message||e));return}
+const flD=fch?await getFiles(f.id):null,txt=!orig0?`criar ${rot(f)}`:orig0.status!==f.status?`${rot(f)}: ${nm(orig0,orig0.status)} → ${nm(f,f.status)}`:orig0.arquivada!==f.arquivada?`${f.arquivada?'arquivar':'desarquivar'} ${rot(f)}`:`editar ${rot(f)}`;reg(txt,f.id,{f:orig0,fl:flA},{f:cl(f),fl:flD});
 close_();await load();say(f.projeto!==antes?`Ficha movida para o projeto "${(proj(f.projeto)||{}).nome}".`:'Ficha salva neste dispositivo.')}
 async function del(){if(!confirm('Excluir esta ficha e todos os seus arquivos?'))return;const id=M.f.id;
-const fs=await getFiles(id);await run(['fichas','arquivos'],t=>{t.objectStore('fichas').delete(id);fs.forEach(a=>t.objectStore('arquivos').delete(a.id))});const T=tomb();T[id]=Date.now();setTomb(T);close_();load()}
+const fs=await getFiles(id),f0=cl(fichas.find(x=>x.id===id));await run(['fichas','arquivos'],t=>{t.objectStore('fichas').delete(id);fs.forEach(a=>t.objectStore('arquivos').delete(a.id))});const T=tomb();T[id]=Date.now();setTomb(T);reg(`excluir ${rot(f0)}`,id,{f:f0,fl:fs},{f:null});close_();load()}
 const clean=s=>String(s||'').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'').trim().replace(/\s+/g,'_').replace(/^\.+/,'');
 function uniq(n,set,ext=''){let r=n+ext,k=2;while(set.has(r.toLowerCase()))r=`${n}_${k++}${ext}`;set.add(r.toLowerCase());return r}
 async function saveFile(name,data){const d=window.claude?await claude.use('downloads'):null;
@@ -467,4 +471,24 @@ $('bMenu').onclick=e=>{e.stopPropagation();$('menu').classList.toggle('open')};
 $('menu').addEventListener('click',()=>$('menu').classList.remove('open'));
 document.addEventListener('click',e=>{if(!e.target.closest('#menu,#bMenu'))$('menu').classList.remove('open')});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('menu').classList.remove('open');else if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')&&$('modal').style.display!=='flex'){e.preventDefault();$('q').focus()}});
+
+/* ---- desfazer / refazer ---- */
+const cl=o=>o?JSON.parse(JSON.stringify(o)):null;
+let UND=[],RED=[],UBUSY=false;
+const rot=f=>`NE ${f.ne||'—'} | NF ${f.nf||'—'}`;
+const nm=(f,s)=>((etapasDe(f).find(e=>e.id===s))||{}).nome||s;
+function atuBtns(){const u=UND[UND.length-1],r=RED[RED.length-1];$('bUn').disabled=!u;$('bRe').disabled=!r;$('bUn').title=u?'Desfazer: '+u.txt:'Nada para desfazer';$('bRe').title=r?'Refazer: '+r.txt:'Nada para refazer'}
+function reg(txt,id,antes,depois){UND.push({txt,id,antes,depois});if(UND.length>30)UND.shift();RED.length=0;atuBtns()}
+async function aplica(id,st){const atuais=await getFiles(id),T=tomb();
+if(!st.f){await run(['fichas','arquivos'],t=>{t.objectStore('fichas').delete(id);atuais.forEach(a=>t.objectStore('arquivos').delete(a.id))});T[id]=Date.now();setTomb(T)}
+else{const f=cl(st.f);f.atualizada=Date.now();delete T[id];setTomb(T);
+await run(['fichas','arquivos'],t=>{t.objectStore('fichas').put(f);if(st.fl){atuais.forEach(a=>t.objectStore('arquivos').delete(a.id));st.fl.forEach(a=>t.objectStore('arquivos').put(a))}})}
+await load()}
+async function desfazer(){if(UBUSY||!UND.length)return;UBUSY=true;const e=UND.pop();
+try{await aplica(e.id,e.antes);RED.push(e);say('Desfeito: '+e.txt)}catch(x){UND.push(e);say('Não foi possível desfazer: '+(x?.message||x),1)}finally{UBUSY=false;atuBtns()}}
+async function refazer(){if(UBUSY||!RED.length)return;UBUSY=true;const e=RED.pop();
+try{await aplica(e.id,e.depois);UND.push(e);say('Refeito: '+e.txt)}catch(x){RED.push(e);say('Não foi possível refazer: '+(x?.message||x),1)}finally{UBUSY=false;atuBtns()}}
+$('bUn').onclick=desfazer;$('bRe').onclick=refazer;atuBtns();
+document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')||$('modal').style.display==='flex')return;
+const k=(e.key||'').toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();desfazer()}else if(k==='y'||(k==='z'&&e.shiftKey)){e.preventDefault();refazer()}});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});</script></body></html>
